@@ -18,7 +18,7 @@ load_dotenv()
 
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash")
-GEMINI_FALLBACK_MODEL = os.getenv("GEMINI_FALLBACK_MODEL", "gemini-3.5-flash")
+GEMINI_FALLBACK_MODEL = os.getenv("GEMINI_FALLBACK_MODEL", "gemini-2.5-flash")
 
 client = genai.Client(api_key=GEMINI_API_KEY) if GEMINI_API_KEY else None
 
@@ -43,18 +43,25 @@ def allowed_file(filename: str) -> bool:
     return "." in filename and filename.rsplit(".", 1)[1].lower() in ALLOWED_EXTENSIONS
 
 
+def is_transient_503(err: Exception) -> bool:
+    code = getattr(err, "code", None) or getattr(err, "status_code", None)
+    if code in (503, 429):
+        return True
+    msg = str(err).upper()
+    return "503" in msg or "UNAVAILABLE" in msg
+
+
 def call_gemini_with_retry(pil_img, prompt: str, schema):
     models_to_try = [GEMINI_MODEL]
     if GEMINI_FALLBACK_MODEL and GEMINI_FALLBACK_MODEL not in models_to_try:
         models_to_try.append(GEMINI_FALLBACK_MODEL)
 
-    response = None
     last_error = None
 
-    for model_name in models_to_try:
+    for model_index, model_name in enumerate(models_to_try):
         for attempt in range(2):
             try:
-                response = client.models.generate_content(
+                return client.models.generate_content(
                     model=model_name,
                     contents=[pil_img, prompt],
                     config=types.GenerateContentConfig(
@@ -62,21 +69,31 @@ def call_gemini_with_retry(pil_img, prompt: str, schema):
                         response_schema=schema,
                     ),
                 )
-                break
             except APIError as api_err:
                 last_error = api_err
-                if getattr(api_err, "code", None) == 503 and attempt < 1:
-                    time.sleep(1.5)
+                app.logger.warning(
+                    "Gemini model '%s' failed (attempt %d/2): %s",
+                    model_name,
+                    attempt + 1,
+                    api_err,
+                )
+                if is_transient_503(api_err) and attempt < 1:
+                    time.sleep(1.5 * (attempt + 1))
                     continue
                 break
+            except Exception as exc:
+                last_error = exc
+                app.logger.warning(
+                    "Unexpected error on model '%s': %s",
+                    model_name,
+                    exc,
+                )
+                break
 
-        if response is not None:
-            break
+        if model_index + 1 < len(models_to_try):
+            app.logger.info("Switching from '%s' to fallback model '%s'", model_name, models_to_try[model_index + 1])
 
-    if response is None:
-        raise last_error or RuntimeError("All configured Gemini models are currently busy.")
-
-    return response
+    raise last_error or RuntimeError("All configured Gemini models are currently busy.")
 
 
 @app.get("/")
