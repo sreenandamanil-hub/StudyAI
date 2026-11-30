@@ -175,7 +175,17 @@ function renderResult() {
         `;
     }
 }
+async function readJsonResponse(response) {
+    const text = await response.text();
 
+    try {
+        return JSON.parse(text);
+    } catch (error) {
+        throw new Error(
+            `Server error (${response.status}). Please try again later.`
+        );
+    }
+}
 function escapeHtml(value) {
     return String(value).replace(/[&<>"']/g, char => ({
         "&": "&amp;",
@@ -204,7 +214,7 @@ analyzeButton.addEventListener("click", async function() {
             body: formData
         });
 
-        const data = await response.json();
+       const data = await readJsonResponse(response);
 
         if (!response.ok || data.error) {
             throw new Error(data.error || "Analysis failed.");
@@ -240,7 +250,7 @@ analyzeButton.addEventListener("click", async function() {
             method: "POST",
             body: formData
         });
-        const descData = await descResponse.json();
+        const descData = await readJsonResponse(descResponse);
 
         isLoadingNotes = false;
 
