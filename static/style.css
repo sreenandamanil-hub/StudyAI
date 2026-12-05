@@ -1190,180 +1190,6 @@ footer span {
 /* MOBILE SLIDE-OUT NAVIGATION */
 
 .menu-toggle {
-  display: none;
-  width: 38px;
-  height: 38px;
-  border: 1px solid #e6ebf2;
-  border-radius: 9px;
-  background: white;
-  cursor: pointer;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  flex-direction: column;
-  gap: 5px;
-}
-
-.menu-toggle span {
-  width: 18px;
-  height: 2px;
-  background: #17345f;
-  border-radius: 3px;
-}
-
-.sidebar-overlay {
-  display: none;
-}
-
-@media (max-width: 650px) {
-
-  .menu-toggle {
-    display: flex;
-  }
-
-  .sidebar {
-    position: fixed;
-    top: 0;
-    left: 0;
-    bottom: 0;
-    width: 275px;
-    max-width: 85vw;
-    height: 100vh;
-    height: 100dvh;
-    padding: 25px 18px;
-    display: flex;
-    flex-direction: column;
-    flex-wrap: nowrap;
-    align-items: stretch;
-    justify-content: flex-start;
-    overflow-y: auto;
-    z-index: 1001;
-
-    transform: translateX(-105%);
-    transition: transform 0.3s ease;
-  }
-
-  .sidebar.mobile-open {
-    transform: translateX(0);
-  }
-
-  .brand {
-    flex-basis: auto;
-    margin: 0 8px 42px;
-    font-size: 22px;
-  }
-
-  .brand-mark {
-    width: 34px;
-    height: 34px;
-  }
-
-  .side-label {
-    display: block;
-    margin-bottom: 13px;
-  }
-
-  .side-link {
-    display: flex;
-    align-items: center;
-    justify-content: flex-start;
-    width: 100%;
-    flex: none;
-    min-width: 0;
-    padding: 13px 12px;
-    margin-bottom: 5px;
-    font-size: 13px;
-    white-space: normal;
-    text-align: left;
-  }
-
-  .side-link span {
-    width: 27px;
-    margin-right: 0;
-    font-size: 17px;
-  }
-
-  .sidebar-bottom {
-    display: block;
-    margin-top: auto;
-    padding-top: 30px;
-  }
-
-  .mini-tip {
-    margin-bottom: 22px;
-  }
-
-  .profile {
-    display: flex;
-  }
-
-  .main-content {
-    margin: 0;
-    width: 100%;
-    padding: 0 16px 24px;
-  }
-
-  .topbar {
-    height: 58px;
-    gap: 10px;
-  }
-
-  .breadcrumb {
-    font-size: 10px;
-    white-space: nowrap;
-  }
-
-  .breadcrumb span {
-    margin: 0 4px;
-  }
-
-  .top-actions {
-    gap: 5px;
-    flex-shrink: 0;
-  }
-
-  /* Keep AI learning space visible */
-
-  .top-actions span:not(.status-dot) {
-    display: inline;
-    font-size: 9px;
-  }
-
-  .status-dot {
-    width: 6px;
-    height: 6px;
-    flex-shrink: 0;
-  }
-
-  .icon-button {
-    width: 32px;
-    height: 32px;
-    margin-left: 2px;
-  }
-
-  .sidebar-overlay {
-    position: fixed;
-    inset: 0;
-    background: rgba(5, 15, 32, 0.55);
-    z-index: 1000;
-    display: block;
-    opacity: 0;
-    visibility: hidden;
-    transition: opacity 0.3s ease, visibility 0.3s ease;
-  }
-
-  .sidebar-overlay.active {
-    opacity: 1;
-    visibility: visible;
-  }
-
-  body.sidebar-open {
-    overflow: hidden;
-  }
-}
-/* MOBILE SIDEBAR FIX */
-
-.menu-toggle {
     display: none;
 }
 
@@ -1373,32 +1199,38 @@ footer span {
 
 @media screen and (max-width: 650px) {
 
+    /* Hamburger button */
     .menu-toggle {
-        display: flex !important;
+        display: flex;
+        position: relative;
+        z-index: 1003;
         flex-direction: column;
-        justify-content: center;
         align-items: center;
-        width: 42px;
-        height: 42px;
+        justify-content: center;
+        width: 38px;
+        height: 38px;
         padding: 5px;
-        border: none;
-        background: transparent;
+        border: 1px solid #e6ebf2;
+        border-radius: 9px;
+        background: white;
         cursor: pointer;
         flex-shrink: 0;
-        z-index: 1002;
+        gap: 5px;
     }
 
+    /* Black hamburger lines */
     .menu-toggle span {
         display: block;
-        width: 23px;
+        width: 20px;
         height: 2px;
-        margin: 3px 0;
-        background: #ffffff;
-        border-radius: 5px;
+        margin: 0;
+        background: #000000;
+        border-radius: 3px;
     }
 
+    /* Navigation drawer */
     .sidebar {
-        position: fixed !important;
+        position: fixed;
         top: 0;
         left: 0;
         bottom: 0;
@@ -1406,17 +1238,66 @@ footer span {
         max-width: 85vw;
         height: 100vh;
         height: 100dvh;
+        padding: 30px 20px;
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
+        justify-content: flex-start;
+        overflow-y: auto;
         z-index: 1001;
         transform: translateX(-110%);
         transition: transform 0.3s ease;
-        overflow-y: auto;
-        visibility: visible;
     }
 
     .sidebar.mobile-open {
-        transform: translateX(0) !important;
+        transform: translateX(0);
     }
 
+    /* StudyAI logo inside drawer */
+    .sidebar .brand {
+        margin: 0 8px 45px;
+        font-size: 22px;
+        flex-shrink: 0;
+    }
+
+    .sidebar .brand-mark {
+        width: 34px;
+        height: 34px;
+    }
+
+    /* Navigation links */
+    .side-label {
+        display: block;
+    }
+
+    .side-link {
+        display: flex;
+        align-items: center;
+        width: 100%;
+        flex: none;
+    }
+
+    .sidebar-bottom {
+        display: block;
+        margin-top: auto;
+        padding-top: 25px;
+    }
+
+    /* Main content */
+    .main-content {
+        margin: 0;
+        width: 100%;
+        padding: 0 16px 24px;
+    }
+
+    .topbar {
+        height: 58px;
+        gap: 10px;
+        position: relative;
+        z-index: 2;
+    }
+
+    /* Overlay */
     .sidebar-overlay {
         display: block;
         position: fixed;
@@ -1425,7 +1306,7 @@ footer span {
         background: rgba(0, 0, 0, 0.65);
         opacity: 0;
         visibility: hidden;
-        transition: opacity 0.3s ease;
+        transition: opacity 0.3s ease, visibility 0.3s ease;
     }
 
     .sidebar-overlay.active {
@@ -1435,29 +1316,5 @@ footer span {
 
     body.sidebar-open {
         overflow: hidden;
-    }
-
-    .app-shell {
-        overflow: visible;
-    }
-}
-/* Hamburger menu icon */
-.menu-toggle span {
-    background: #000000 !important;
-}
-
-/* Mobile sidebar positioning */
-@media screen and (max-width: 650px) {
-    .sidebar {
-        padding-top: 20px;
-    }
-
-    .sidebar .brand {
-        margin-top: 12px;
-    }
-
-    .menu-toggle {
-        position: relative;
-        z-index: 1003;
     }
 }
