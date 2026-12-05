@@ -3,32 +3,119 @@ import time
 import uuid
 from pathlib import Path
 from urllib.parse import quote_plus
+from functools import wraps
 
 from dotenv import load_dotenv
-from flask import Flask, jsonify, render_template, request
+from flask import (
+    Flask, jsonify, render_template, request,
+    session
+)
+from flask_sqlalchemy import SQLAlchemy
 from google import genai
 from google.genai import types
 from google.genai.errors import APIError
 from PIL import Image
 from pydantic import BaseModel
+from werkzeug.security import check_password_hash
 from werkzeug.utils import secure_filename
 
-# Load environment variables from .env
 load_dotenv()
+
+app = Flask(__name__)
+
+app.secret_key = os.getenv("SECRET_KEY", "change-this-local-secret")
+
+app.config["MAX_CONTENT_LENGTH"] = 10 * 1024 * 1024
+app.config["SQLALCHEMY_DATABASE_URI"] = (
+    os.getenv("DATABASE_URL") or "sqlite:///studyai.db"
+).replace("postgres://", "postgresql://", 1)
+app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
+app.config["SESSION_COOKIE_HTTPONLY"] = True
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+
+if os.getenv("RENDER"):
+    app.config["SESSION_COOKIE_SECURE"] = True
+
+db = SQLAlchemy(app)
 
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash")
-GEMINI_FALLBACK_MODEL = os.getenv("GEMINI_FALLBACK_MODEL", "gemini-3.5-flash")
+GEMINI_FALLBACK_MODEL = os.getenv(
+    "GEMINI_FALLBACK_MODEL", GEMINI_MODEL
+)
 
 client = genai.Client(api_key=GEMINI_API_KEY) if GEMINI_API_KEY else None
 
-app = Flask(__name__)
-app.config["MAX_CONTENT_LENGTH"] = 10 * 1024 * 1024  # 10 MB
-
 UPLOAD_FOLDER = Path("uploads")
 UPLOAD_FOLDER.mkdir(exist_ok=True)
+
 ALLOWED_EXTENSIONS = {"png", "jpg", "jpeg", "webp"}
 
+
+# DATABASE
+
+class StudyHistory(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    topic = db.Column(db.String(250), nullable=False)
+    filename = db.Column(db.String(250))
+    points = db.Column(db.JSON, default=list)
+    notes = db.Column(db.JSON, default=list)
+    links = db.Column(db.JSON, default=list)
+    created_at = db.Column(
+        db.DateTime,
+        server_default=db.func.now()
+    )
+
+
+with app.app_context():
+    db.create_all()
+
+
+# LOGIN
+
+def login_required(function):
+    @wraps(function)
+    def wrapper(*args, **kwargs):
+        if not session.get("logged_in"):
+            return jsonify({"error": "Please log in first."}), 401
+        return function(*args, **kwargs)
+    return wrapper
+
+
+@app.get("/")
+def home():
+    return render_template("index.html")
+
+
+@app.post("/api/login")
+def login():
+    password = os.getenv("STUDYAI_PASSWORD")
+
+    if not password:
+        return jsonify({
+            "error": "Set STUDYAI_PASSWORD in environment variables."
+        }), 500
+
+    data = request.get_json(silent=True) or {}
+    entered = data.get("password", "")
+
+    if not check_password_hash(password, entered) if password.startswith("pbkdf2:") or password.startswith("scrypt:") else password != entered:
+        return jsonify({"error": "Incorrect password."}), 401
+
+    session.clear()
+    session["logged_in"] = True
+
+    return jsonify({"success": True})
+
+
+@app.post("/api/logout")
+@login_required
+def logout():
+    session.clear()
+    return jsonify({"success": True})
+
+
+# GEMINI
 
 class QuickStudyInfo(BaseModel):
     topic: str
@@ -39,177 +126,255 @@ class DetailedDescription(BaseModel):
     notes: list[str]
 
 
-def allowed_file(filename: str) -> bool:
-    return "." in filename and filename.rsplit(".", 1)[1].lower() in ALLOWED_EXTENSIONS
+def allowed_file(filename):
+    return (
+        "." in filename
+        and filename.rsplit(".", 1)[1].lower() in ALLOWED_EXTENSIONS
+    )
 
 
-def is_transient_503(err: Exception) -> bool:
+def is_transient_503(err):
     code = getattr(err, "code", None) or getattr(err, "status_code", None)
-    if code in (503, 429):
-        return True
-    msg = str(err).upper()
-    return "503" in msg or "UNAVAILABLE" in msg
+    return code in (429, 503) or "503" in str(err) or "UNAVAILABLE" in str(err).upper()
 
 
-def call_gemini_with_retry(pil_img, prompt: str, schema):
-    models_to_try = [GEMINI_MODEL]
-    if GEMINI_FALLBACK_MODEL and GEMINI_FALLBACK_MODEL not in models_to_try:
-        models_to_try.append(GEMINI_FALLBACK_MODEL)
+def call_gemini_with_retry(pil_img, prompt, schema):
+    if not client:
+        raise RuntimeError("GEMINI_API_KEY is missing.")
+
+    models = [GEMINI_MODEL]
+
+    if GEMINI_FALLBACK_MODEL not in models:
+        models.append(GEMINI_FALLBACK_MODEL)
 
     last_error = None
 
-    for model_index, model_name in enumerate(models_to_try):
+    for model in models:
         for attempt in range(2):
             try:
                 return client.models.generate_content(
-                    model=model_name,
+                    model=model,
                     contents=[pil_img, prompt],
                     config=types.GenerateContentConfig(
                         response_mime_type="application/json",
-                        response_schema=schema,
-                    ),
+                        response_schema=schema
+                    )
                 )
-            except APIError as api_err:
-                last_error = api_err
-                app.logger.warning(
-                    "Gemini model '%s' failed (attempt %d/2): %s",
-                    model_name,
-                    attempt + 1,
-                    api_err,
-                )
-                if is_transient_503(api_err) and attempt < 1:
-                    time.sleep(1.5 * (attempt + 1))
+            except APIError as error:
+                last_error = error
+
+                if is_transient_503(error) and attempt == 0:
+                    time.sleep(1.5)
                     continue
-                break
-            except Exception as exc:
-                last_error = exc
-                app.logger.warning(
-                    "Unexpected error on model '%s': %s",
-                    model_name,
-                    exc,
-                )
+
                 break
 
-        if model_index + 1 < len(models_to_try):
-            app.logger.info("Switching from '%s' to fallback model '%s'", model_name, models_to_try[model_index + 1])
-
-    raise last_error or RuntimeError("All configured Gemini models are currently busy.")
+    raise last_error or RuntimeError("Gemini service unavailable.")
 
 
-@app.get("/")
-def home():
-    return render_template("index.html")
-
-
-@app.post("/api/analyze")
-def analyze_image():
+def receive_image():
     if "image" not in request.files:
-        return jsonify({"error": "Please choose an image first."}), 400
+        return None, None, "Please choose an image first."
 
     image = request.files["image"]
+
     if not image.filename:
-        return jsonify({"error": "No image selected."}), 400
+        return None, None, "No image selected."
 
     if not allowed_file(image.filename):
-        return jsonify({"error": "Use a PNG, JPG, JPEG or WEBP image."}), 400
-
-    if not client:
-        return jsonify({
-            "error": "GEMINI_API_KEY is missing. Add it to your .env file first."
-        }), 500
+        return None, None, "Use PNG, JPG, JPEG or WEBP."
 
     safe_name = secure_filename(image.filename)
-    saved_path = UPLOAD_FOLDER / f"{uuid.uuid4().hex}_{safe_name}"
-    image.save(saved_path)
+    path = UPLOAD_FOLDER / f"{uuid.uuid4().hex}_{safe_name}"
+
+    image.save(path)
+
+    return image, path, None
+
+
+# STEP 1: QUICK ANALYSIS
+
+@app.post("/api/analyze")
+@login_required
+def analyze_image():
+    image, path, error = receive_image()
+
+    if error:
+        return jsonify({"error": error}), 400
 
     try:
-        with Image.open(saved_path) as pil_img:
+        with Image.open(path) as original:
+            pil_img = original.convert("RGB")
+
             prompt = (
-                "You are StudyAI, a helpful study companion for students. "
-                "Analyze this study image quickly and return:\n"
-                "1. 'topic': The main topic or concept shown in the image (3 to 7 words).\n"
-                "2. 'points': Return 9 short, crisp bullet points for quick exam revision."
+                "You are StudyAI, a helpful study companion. "
+                "Analyze the uploaded study image. "
+                "Return a topic of 3 to 7 words and exactly "
+                "9 short, clear revision points."
             )
-            response = call_gemini_with_retry(pil_img, prompt, QuickStudyInfo)
+
+            response = call_gemini_with_retry(
+                pil_img, prompt, QuickStudyInfo
+            )
 
         data = QuickStudyInfo.model_validate_json(response.text)
-        encoded_topic = quote_plus(data.topic)
+
+        encoded = quote_plus(data.topic)
 
         links = [
             {
                 "title": f"Google Search: {data.topic}",
-                "url": f"https://www.google.com/search?q={encoded_topic}",
+                "url": f"https://www.google.com/search?q={encoded}"
             },
             {
-                "title": f"YouTube learning resources: {data.topic}",
-                "url": f"https://www.youtube.com/results?search_query={encoded_topic}",
+                "title": f"YouTube: {data.topic}",
+                "url": f"https://www.youtube.com/results?search_query={encoded}"
             },
             {
                 "title": f"Wikipedia: {data.topic}",
-                "url": f"https://en.wikipedia.org/wiki/Special:Search?search={encoded_topic}",
-            },
+                "url": f"https://en.wikipedia.org/wiki/Special:Search?search={encoded}"
+            }
         ]
 
         return jsonify({
             "success": True,
-            "filename": safe_name,
+            "filename": secure_filename(image.filename),
             "topic": data.topic,
             "points": data.points,
-            "links": links,
+            "links": links
         })
 
-    except Exception as exc:
-        return jsonify({"error": f"Failed to analyze image: {str(exc)}"}), 500
-
-    finally:
-        if saved_path.exists():
-            saved_path.unlink()
-
-
-@app.post("/api/description")
-def generate_description():
-    if "image" not in request.files:
-        return jsonify({"error": "Please choose an image first."}), 400
-
-    image = request.files["image"]
-    if not image.filename:
-        return jsonify({"error": "No image selected."}), 400
-
-    if not allowed_file(image.filename):
-        return jsonify({"error": "Use a PNG, JPG, JPEG or WEBP image."}), 400
-
-    if not client:
+    except Exception:
+        app.logger.exception("Quick analysis failed")
         return jsonify({
-            "error": "GEMINI_API_KEY is missing. Add it to your .env file first."
+            "error": "Analysis failed. Please try again."
         }), 500
 
-    safe_name = secure_filename(image.filename)
-    saved_path = UPLOAD_FOLDER / f"{uuid.uuid4().hex}_{safe_name}"
-    image.save(saved_path)
+    finally:
+        path.unlink(missing_ok=True)
+
+
+# STEP 2: DETAILED NOTES
+
+@app.post("/api/description")
+@login_required
+def generate_description():
+    image, path, error = receive_image()
+
+    if error:
+        return jsonify({"error": error}), 400
 
     try:
-        with Image.open(saved_path) as pil_img:
-            prompt = (
-                "You are StudyAI, a helpful study companion for students. "
-                "Analyze this study image carefully and return:\n"
-                "- 'notes': Return 6 to 7 complete, well-written paragraphs (NOT bullet points or one-liners). "
-                "Each paragraph MUST be approximately 5 lines long (around 54 to 72 words), explaining core concepts, "
-                "definitions, step-by-step reasoning, and concrete examples in depth so a student can study directly from them."
-            )
-            response = call_gemini_with_retry(pil_img, prompt, DetailedDescription)
+        with Image.open(path) as original:
+            pil_img = original.convert("RGB")
 
-        parsed = DetailedDescription.model_validate_json(response.text)
+            prompt = (
+                "You are StudyAI. Explain the study image carefully. "
+                "Return 6 to 7 complete paragraphs. "
+                "Each paragraph should contain approximately "
+                "54 to 72 words. Include definitions, explanations, "
+                "reasoning and examples. Do not return bullet points."
+            )
+
+            response = call_gemini_with_retry(
+                pil_img, prompt, DetailedDescription
+            )
+
+        data = DetailedDescription.model_validate_json(response.text)
+
         return jsonify({
             "success": True,
-            "notes": parsed.notes,
+            "notes": data.notes
         })
 
-    except Exception as exc:
-        return jsonify({"error": f"Failed to generate description: {str(exc)}"}), 500
+    except Exception:
+        app.logger.exception("Detailed notes failed")
+        return jsonify({
+            "error": "Detailed notes could not be generated."
+        }), 500
 
     finally:
-        if saved_path.exists():
-            saved_path.unlink()
+        path.unlink(missing_ok=True)
+
+
+# SAVE HISTORY
+
+@app.post("/api/history")
+@login_required
+def save_history():
+    data = request.get_json(silent=True) or {}
+
+    topic = str(data.get("topic", "")).strip()
+
+    if not topic:
+        return jsonify({"error": "Topic is required."}), 400
+
+    entry = StudyHistory(
+        topic=topic[:250],
+        filename=str(data.get("filename", "Study image"))[:250],
+        points=data.get("points", []),
+        notes=data.get("notes", []),
+        links=data.get("links", [])
+    )
+
+    db.session.add(entry)
+    db.session.commit()
+
+    return jsonify({
+        "success": True,
+        "id": entry.id
+    })
+
+
+# GET HISTORY
+
+@app.get("/api/history")
+@login_required
+def get_history():
+    entries = StudyHistory.query.order_by(
+        StudyHistory.created_at.desc()
+    ).limit(100).all()
+
+    return jsonify([
+        {
+            "id": item.id,
+            "topic": item.topic,
+            "filename": item.filename,
+            "points": item.points or [],
+            "notes": item.notes or [],
+            "links": item.links or [],
+            "time": item.created_at.strftime("%d %b %Y, %I:%M %p")
+            if item.created_at else ""
+        }
+        for item in entries
+    ])
+
+
+# DELETE ONE ENTRY
+
+@app.delete("/api/history/<int:entry_id>")
+@login_required
+def delete_history(entry_id):
+    entry = db.session.get(StudyHistory, entry_id)
+
+    if not entry:
+        return jsonify({"error": "History not found."}), 404
+
+    db.session.delete(entry)
+    db.session.commit()
+
+    return jsonify({"success": True})
+
+
+# CLEAR HISTORY
+
+@app.delete("/api/history")
+@login_required
+def clear_history():
+    StudyHistory.query.delete()
+    db.session.commit()
+
+    return jsonify({"success": True})
 
 
 if __name__ == "__main__":
