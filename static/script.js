@@ -8,6 +8,7 @@ const analyzeButton = document.getElementById("analyzeButton");
 const uploadMessage = document.getElementById("uploadMessage");
 const outputContent = document.getElementById("outputContent");
 const outputTitle = document.getElementById("outputTitle");
+const outputKicker = document.getElementById("outputKicker");
 const toast = document.getElementById("toast");
 
 let selectedFile = null;
@@ -15,6 +16,7 @@ let currentMode = null;
 let latestResult = null;
 let previewUrl = null;
 let isLoadingNotes = false;
+let historyCache = [];
 
 const modeNames = {
     notes: "Detailed Notes",
@@ -22,12 +24,19 @@ const modeNames = {
     points: "Short Points"
 };
 
+const modeKickers = {
+    notes: "STEP-BY-STEP EXPLANATION",
+    explore: "FURTHER READING & RESOURCES",
+    points: "QUICK REVISION SUMMARY"
+};
+
 function showToast(message) {
     if (!toast) return;
     toast.textContent = message;
     toast.classList.add("show");
 
-    setTimeout(() => {
+    clearTimeout(showToast._timer);
+    showToast._timer = setTimeout(() => {
         toast.classList.remove("show");
     }, 2600);
 }
@@ -62,13 +71,13 @@ function setFile(file) {
     analyzeButton.disabled = false;
 }
 
-imageInput.addEventListener("change", function(e) {
+imageInput.addEventListener("change", function (e) {
     setFile(e.target.files[0]);
 });
 
 const removeImageBtn = document.getElementById("removeImage");
 if (removeImageBtn) {
-    removeImageBtn.addEventListener("click", function(e) {
+    removeImageBtn.addEventListener("click", function (e) {
         e.preventDefault();
         e.stopPropagation();
 
@@ -89,27 +98,27 @@ if (removeImageBtn) {
     });
 }
 
-["dragenter", "dragover"].forEach(function(name) {
-    dropZone.addEventListener(name, function(e) {
+["dragenter", "dragover"].forEach(function (name) {
+    dropZone.addEventListener(name, function (e) {
         e.preventDefault();
         dropZone.classList.add("dragover");
     });
 });
 
-["dragleave", "drop"].forEach(function(name) {
-    dropZone.addEventListener(name, function(e) {
+["dragleave", "drop"].forEach(function (name) {
+    dropZone.addEventListener(name, function (e) {
         e.preventDefault();
         dropZone.classList.remove("dragover");
     });
 });
 
-dropZone.addEventListener("drop", function(e) {
+dropZone.addEventListener("drop", function (e) {
     setFile(e.dataTransfer.files[0]);
 });
 
-document.querySelectorAll(".mode-card").forEach(function(card) {
-    card.addEventListener("click", function() {
-        document.querySelectorAll(".mode-card").forEach(function(c) {
+document.querySelectorAll(".mode-card").forEach(function (card) {
+    card.addEventListener("click", function () {
+        document.querySelectorAll(".mode-card").forEach(function (c) {
             c.classList.remove("selected");
         });
 
@@ -118,6 +127,9 @@ document.querySelectorAll(".mode-card").forEach(function(card) {
 
         if (outputTitle && modeNames[currentMode]) {
             outputTitle.textContent = modeNames[currentMode];
+        }
+        if (outputKicker && modeKickers[currentMode]) {
+            outputKicker.textContent = modeKickers[currentMode];
         }
 
         if (latestResult) {
@@ -175,17 +187,19 @@ function renderResult() {
         `;
     }
 }
+
 async function readJsonResponse(response) {
     const text = await response.text();
 
     try {
         return JSON.parse(text);
-    } catch (error) {
+    } catch {
         throw new Error(
             `Server error (${response.status}). Please try again later.`
         );
     }
 }
+
 function escapeHtml(value) {
     return String(value).replace(/[&<>"']/g, char => ({
         "&": "&amp;",
@@ -196,7 +210,7 @@ function escapeHtml(value) {
     }[char]));
 }
 
-analyzeButton.addEventListener("click", async function() {
+analyzeButton.addEventListener("click", async function () {
     if (!selectedFile) return;
 
     const formData = new FormData();
@@ -208,13 +222,12 @@ analyzeButton.addEventListener("click", async function() {
     isLoadingNotes = true;
 
     try {
-        // Step 1: Fast response with topic, 9 short points, and Explore links
         const response = await fetch("/api/analyze", {
             method: "POST",
             body: formData
         });
 
-       const data = await readJsonResponse(response);
+        const data = await readJsonResponse(response);
 
         if (!response.ok || data.error) {
             throw new Error(data.error || "Analysis failed.");
@@ -230,25 +243,25 @@ analyzeButton.addEventListener("click", async function() {
         const pointsCard = document.querySelector('.mode-card[data-mode="points"]');
         if (pointsCard) pointsCard.classList.add("selected");
         if (outputTitle) outputTitle.textContent = modeNames.points;
+        if (outputKicker) outputKicker.textContent = modeKickers.points;
 
         renderResult();
-        saveHistoryEntry(latestResult);
+        await syncHistoryEntry(latestResult);
 
         uploadMessage.textContent = "Short points & links ready! Loading detailed paragraphs...";
         showToast("Short points and links are ready.");
 
-        const resultsEl = document.getElementById("results");
-        if (resultsEl) {
-            resultsEl.scrollIntoView({
-                behavior: "smooth",
-                block: "start"
-            });
-        }
+        document.getElementById("results")?.scrollIntoView({
+            behavior: "smooth",
+            block: "start"
+        });
 
-        // Step 2: Fetch 6-7 five-line paragraphs right after
+        const descFormData = new FormData();
+        descFormData.append("image", selectedFile);
+
         const descResponse = await fetch("/api/description", {
             method: "POST",
-            body: formData
+            body: descFormData
         });
         const descData = await readJsonResponse(descResponse);
 
@@ -256,7 +269,7 @@ analyzeButton.addEventListener("click", async function() {
 
         if (descResponse.ok && Array.isArray(descData.notes)) {
             latestResult.notes = descData.notes;
-            saveHistoryEntry(latestResult);
+            await syncHistoryEntry(latestResult);
             uploadMessage.textContent = "All ready! Switch between Short Points, Detailed Notes, and Explore.";
             if (currentMode === "notes") {
                 renderResult();
@@ -277,8 +290,8 @@ analyzeButton.addEventListener("click", async function() {
     }
 });
 
-document.querySelectorAll("[data-scroll]").forEach(function(button) {
-    button.addEventListener("click", function() {
+document.querySelectorAll("[data-scroll]").forEach(function (button) {
+    button.addEventListener("click", function () {
         const target = document.getElementById(button.dataset.scroll);
         if (target) {
             target.scrollIntoView({
@@ -287,6 +300,8 @@ document.querySelectorAll("[data-scroll]").forEach(function(button) {
         }
     });
 });
+
+// PROFILE SETTINGS
 
 const PROFILE_KEY = "studyai_profile_json_v1";
 const HISTORY_KEY = "studyai_history_v1";
@@ -403,7 +418,9 @@ if (profileSettingsForm) {
     });
 }
 
-function loadHistory() {
+// HISTORY (SERVER DATABASE + LOCAL BACKUP)
+
+function readLocalHistory() {
     try {
         return JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]");
     } catch {
@@ -411,78 +428,176 @@ function loadHistory() {
     }
 }
 
-function saveHistoryEntry(resultObj) {
+function writeLocalHistory(items) {
+    try {
+        localStorage.setItem(HISTORY_KEY, JSON.stringify(items.slice(0, 50)));
+    } catch {
+        // Ignore storage quota errors
+    }
+}
+
+function normalizeHistoryItem(item, fallbackId) {
+    return {
+        id: item.id || fallbackId || Date.now(),
+        time: item.time || new Date().toLocaleString(),
+        topic: item.topic || "Study Topic",
+        filename: item.filename || "Study image",
+        points: Array.isArray(item.points) ? item.points : (item.result?.points || []),
+        notes: Array.isArray(item.notes) ? item.notes : (item.result?.notes || []),
+        links: Array.isArray(item.links) ? item.links : (item.result?.links || [])
+    };
+}
+
+async function loadHistory() {
+    try {
+        const res = await fetch("/api/history");
+        if (res.ok) {
+            const serverItems = await res.json();
+            if (Array.isArray(serverItems)) {
+                historyCache = serverItems.map((item, idx) => normalizeHistoryItem(item, idx + 1));
+                writeLocalHistory(historyCache);
+                renderHistory();
+                return;
+            }
+        }
+    } catch {
+        // Fallback to local history if offline
+    }
+
+    historyCache = readLocalHistory().map((item, idx) => normalizeHistoryItem(item, idx + 1));
+    renderHistory();
+}
+
+async function syncHistoryEntry(resultObj) {
     if (!resultObj || !resultObj.topic) return;
-    const items = loadHistory();
-    const entry = {
-        id: Date.now(),
-        time: new Date().toLocaleString(),
+
+    const payload = {
+        id: resultObj.historyId || null,
         topic: resultObj.topic,
         filename: resultObj.filename || "Study image",
-        result: resultObj
+        points: resultObj.points || [],
+        notes: resultObj.notes || [],
+        links: resultObj.links || []
     };
-    const updated = [entry, ...items].slice(0, 20);
-    localStorage.setItem(HISTORY_KEY, JSON.stringify(updated));
+
+    try {
+        const res = await fetch("/api/history", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload)
+        });
+
+        if (res.ok) {
+            const saved = await res.json();
+            if (saved.id) {
+                resultObj.historyId = saved.id;
+            }
+            await loadHistory();
+            return;
+        }
+    } catch {
+        // Fallback to local storage if server request fails
+    }
+
+    const localItem = normalizeHistoryItem({
+        ...payload,
+        id: resultObj.historyId || Date.now(),
+        time: new Date().toLocaleString()
+    });
+    resultObj.historyId = localItem.id;
+
+    const filtered = readLocalHistory().filter(x => String(x.id) !== String(localItem.id));
+    const updated = [localItem, ...filtered].slice(0, 50);
+    writeLocalHistory(updated);
+    historyCache = updated;
     renderHistory();
+}
+
+async function deleteHistoryItem(entryId) {
+    try {
+        await fetch(`/api/history/${encodeURIComponent(entryId)}`, {
+            method: "DELETE"
+        });
+    } catch {
+        // Continue to update local cache
+    }
+
+    const updated = historyCache.filter(item => String(item.id) !== String(entryId));
+    historyCache = updated;
+    writeLocalHistory(updated);
+    renderHistory();
+    showToast("Removed from history.");
 }
 
 function renderHistory() {
     if (!historyListEl) return;
-    const items = loadHistory();
-    if (!items.length) {
+
+    if (!historyCache.length) {
         historyListEl.innerHTML = `<p class="result-note">No study history yet.</p>`;
         return;
     }
 
-    historyListEl.innerHTML = items.map(item => `
+    historyListEl.innerHTML = historyCache.map(item => `
         <div class="history-item">
-            <div>
-                <strong>${escapeHtml(item.topic)}</strong><br>
+            <div class="history-meta">
+                <strong>${escapeHtml(item.topic)}</strong>
                 <small class="file-hint">${escapeHtml(item.filename)} · ${escapeHtml(item.time)}</small>
             </div>
-            <button type="button" class="history-open-btn" data-id="${item.id}">Open</button>
+            <div class="history-actions">
+                <button type="button" class="history-open-btn" data-id="${escapeHtml(item.id)}">Open</button>
+                <button type="button" class="history-delete-btn" data-delete-id="${escapeHtml(item.id)}" aria-label="Delete ${escapeHtml(item.topic)}">✕</button>
+            </div>
         </div>
     `).join("");
 
     historyListEl.querySelectorAll(".history-open-btn").forEach(btn => {
         btn.addEventListener("click", () => {
-            const found = loadHistory().find(x => String(x.id) === btn.dataset.id);
-            if (!found || !found.result) return;
-            latestResult = found.result;
+            const found = historyCache.find(x => String(x.id) === String(btn.dataset.id));
+            if (!found) return;
+
+            latestResult = {
+                historyId: found.id,
+                topic: found.topic,
+                filename: found.filename,
+                points: found.points || [],
+                notes: found.notes || [],
+                links: found.links || []
+            };
+
             currentMode = currentMode && modeNames[currentMode] ? currentMode : "points";
+            document.querySelectorAll(".mode-card").forEach(c => c.classList.remove("selected"));
+            document.querySelector(`.mode-card[data-mode="${currentMode}"]`)?.classList.add("selected");
+
             if (outputTitle && modeNames[currentMode]) {
                 outputTitle.textContent = modeNames[currentMode];
             }
+            if (outputKicker && modeKickers[currentMode]) {
+                outputKicker.textContent = modeKickers[currentMode];
+            }
+
             renderResult();
             document.getElementById("results")?.scrollIntoView({ behavior: "smooth", block: "start" });
             showToast(`Opened "${found.topic}"`);
         });
     });
+
+    historyListEl.querySelectorAll(".history-delete-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+            deleteHistoryItem(btn.dataset.deleteId);
+        });
+    });
 }
 
 if (clearHistoryBtn) {
-    clearHistoryBtn.addEventListener("click", () => {
+    clearHistoryBtn.addEventListener("click", async () => {
+        try {
+            await fetch("/api/history", { method: "DELETE" });
+        } catch {
+            // Continue clearing local backup
+        }
+
+        historyCache = [];
         localStorage.removeItem(HISTORY_KEY);
         renderHistory();
         showToast("History cleared.");
     });
-}
-
-if (openSettingsBtn && settingsModal) {
-    openSettingsBtn.addEventListener("click", () => {
-        applyProfileUI();
-        settingsModal.hidden = false;
-    });
-}
-
-if (closeSettingsBtn && settingsModal) {
-    closeSettingsBtn.addEventListener("click", () => {
-        settingsModal.hidden = true;
-    });
-    settingsModal.addEventListener("click", (e) => {
-        if (e.target === settingsModal) settingsModal.hidden = true;
-    });
-}
-
-applyProfileUI();
-renderHistory();
