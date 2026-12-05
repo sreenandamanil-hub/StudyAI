@@ -1441,3 +1441,23 @@ footer span {
         overflow: visible;
     }
 }
+/* Hamburger menu icon */
+.menu-toggle span {
+    background: #000000 !important;
+}
+
+/* Mobile sidebar positioning */
+@media screen and (max-width: 650px) {
+    .sidebar {
+        padding-top: 20px;
+    }
+
+    .sidebar .brand {
+        margin-top: 12px;
+    }
+
+    .menu-toggle {
+        position: relative;
+        z-index: 1003;
+    }
+}
