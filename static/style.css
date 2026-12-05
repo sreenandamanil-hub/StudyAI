@@ -406,10 +406,22 @@ body {
   border-color: #568bd4;
   background: #eff6ff;
 }
-
-.drop-zone input {
-  display: none;
+.drop-zone {
+  position: relative;
 }
+
+.drop-zone input[type="file"] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 
 .upload-icon {
   width: 34px;
