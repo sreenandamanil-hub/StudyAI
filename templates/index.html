@@ -13,14 +13,14 @@
 <body>
   <div class="app-shell">
     <aside class="sidebar">
-      <a class="brand" href="#">
+      <a class="brand" href="#workspace">
         <span class="brand-mark">✦</span>
         <span>Study<span class="brand-ai">AI</span></span>
       </a>
       <p class="side-label">WORKSPACE</p>
-      <button class="side-link active" data-scroll="workspace"><span>▦</span> Study workspace</button>
-      <button class="side-link" data-scroll="results"><span>▤</span> Your results</button>
-      <button class="side-link" data-scroll="historySection"><span>◷</span> History</button>
+      <button type="button" class="side-link active" data-scroll="workspace"><span>▦</span> Study workspace</button>
+      <button type="button" class="side-link" data-scroll="results"><span>▤</span> Your results</button>
+      <button type="button" class="side-link" data-scroll="historySection"><span>◷</span> History</button>
       <div class="sidebar-bottom">
         <div class="mini-tip">
           <span class="tip-icon">✧</span>
@@ -28,12 +28,15 @@
           <p>Turn your study material into clear, useful learning resources.</p>
         </div>
         <div class="profile">
-  <div class="avatar" id="sidebarAvatar"><img src="/static/profiles/profile1.jpeg" alt="User"></div>
-  <div class="profile-meta">
-    <strong id="sidebarProfileName">User</strong>
-    <small>Personal workspace</small>
-  </div>
-</div>
+          <div class="avatar" id="sidebarAvatar">
+            <img src="{{ url_for('static', filename='profiles/profile1.jpeg') }}" alt="User">
+          </div>
+          <div class="profile-meta">
+            <strong id="sidebarProfileName">User</strong>
+            <small>Personal workspace</small>
+          </div>
+        </div>
+      </div>
     </aside>
 
     <main class="main-content">
@@ -42,7 +45,7 @@
         <div class="top-actions">
           <span class="status-dot"></span>
           <span>AI learning space</span>
-          <button class="icon-button" id="openSettingsBtn" title="Settings">⚙</button>
+          <button type="button" class="icon-button" id="openSettingsBtn" title="Settings" aria-label="Open settings">⚙</button>
         </div>
       </header>
 
@@ -53,9 +56,11 @@
           <p class="welcome-copy">Upload a photo of your study material. StudyAI will help you understand it, explore it and revise it.</p>
         </div>
         <div class="welcome-art" aria-hidden="true">
-          <div class="art-orbit orbit-one"></div><div class="art-orbit orbit-two"></div>
+          <div class="art-orbit orbit-one"></div>
+          <div class="art-orbit orbit-two"></div>
           <div class="art-card"><span>✦</span><b>AI</b><small>LEARNING</small></div>
-          <div class="float-note note-one">✧ Understand</div><div class="float-note note-two">✓ Revise</div>
+          <div class="float-note note-one">✧ Understand</div>
+          <div class="float-note note-two">✓ Revise</div>
         </div>
       </section>
 
@@ -71,13 +76,16 @@
           <p>Textbook pages, handwritten notes, diagrams or class materials</p>
           <div class="preview-wrap" id="previewWrap" hidden>
             <img id="imagePreview" alt="Selected study material preview">
-            <div class="preview-info"><strong id="fileName">Selected image</strong><small id="fileSize"></small></div>
+            <div class="preview-info">
+              <strong id="fileName">Selected image</strong>
+              <small id="fileSize"></small>
+            </div>
             <button type="button" class="remove-image" id="removeImage" aria-label="Remove image">×</button>
           </div>
         </label>
         <div class="upload-footer">
           <span id="uploadMessage" class="upload-message">Choose an image to get started.</span>
-          <button class="primary-button" id="analyzeButton" disabled>Analyze image <span>→</span></button>
+          <button type="button" class="primary-button" id="analyzeButton" disabled>Analyze image <span>→</span></button>
         </div>
       </section>
 
@@ -87,7 +95,7 @@
           <span class="result-caption">Three ways to learn</span>
         </div>
         <div class="mode-grid">
-          <button class="mode-card" data-mode="notes">
+          <button type="button" class="mode-card" data-mode="notes">
             <span class="mode-icon blue">▤</span>
             <span class="mode-tag">UNDERSTAND</span>
             <strong>Detailed Notes</strong>
@@ -95,7 +103,7 @@
             <span class="mode-arrow">↗</span>
           </button>
 
-          <button class="mode-card" data-mode="explore">
+          <button type="button" class="mode-card" data-mode="explore">
             <span class="mode-icon green">⌕</span>
             <span class="mode-tag">DISCOVER</span>
             <strong>Explore</strong>
@@ -103,7 +111,7 @@
             <span class="mode-arrow">↗</span>
           </button>
 
-          <button class="mode-card" data-mode="points">
+          <button type="button" class="mode-card" data-mode="points">
             <span class="mode-icon violet">☷</span>
             <span class="mode-tag">QUICK REVISION</span>
             <strong>Short Points</strong>
@@ -136,16 +144,16 @@
                 built to make learning easier, smarter, and more accessible
                 for students.
               </p>
-              <div class="about-details" style="margin-top: 14px; font-size: 0.92rem; line-height: 1.6;">
+              <div class="about-details">
                 <p><strong>Education:</strong><br>
                 • SAS SNDP Yogam College, Konni<br>
                 • SNDP HSS, Adimaly<br>
                 • Government High School, Adimaly</p>
-                <p style="margin-top: 8px;"><strong>Location:</strong> Idukki District, Kerala – 685561</p>
-                <p style="margin-top: 8px;"><strong>Contact:</strong>
+                <p><strong>Location:</strong> Idukki District, Kerala – 685561</p>
+                <p><strong>Contact:</strong>
                 <a href="mailto:sreenandamanil@gmail.com">sreenandamanil@gmail.com</a> · 9447429410</p>
               </div>
-              <span class="about-signoff" style="display: inline-block; margin-top: 12px;">
+              <span class="about-signoff">
                 Curiosity • Learning • Creating
               </span>
             </div>
@@ -172,7 +180,7 @@
     </main>
   </div>
 
-  <!-- Minimal Settings Modal: Picture + Name + Save JSON only -->
+  <!-- Settings Modal -->
   <div class="settings-backdrop" id="settingsModal" hidden>
     <div class="settings-dialog" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
       <div class="settings-header">
@@ -184,7 +192,7 @@
       </div>
 
       <div class="photo-picker-top">
-        <img id="settingsAvatarPreview" class="settings-avatar-img" src="/static/profiles/profile1.jpeg" alt="Selected profile photo">
+        <img id="settingsAvatarPreview" class="settings-avatar-img" src="{{ url_for('static', filename='profiles/profile1.jpeg') }}" alt="Selected profile photo">
         <div>
           <strong>Profile Picture</strong>
           <p class="file-hint">Select profile1.jpeg – profile9.jpeg or choose an image.</p>
