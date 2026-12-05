@@ -647,87 +647,95 @@ const sidebarOverlay = document.getElementById("sidebarOverlay");
 
 function openMobileSidebar() {
     if (window.innerWidth > 650) return;
+    if (!sidebar || !sidebarOverlay) return;
 
     sidebar.classList.add("mobile-open");
     sidebarOverlay.classList.add("active");
     document.body.classList.add("sidebar-open");
 
-    menuToggle.setAttribute("aria-expanded", "true");
+    if (menuToggle) {
+        menuToggle.setAttribute("aria-expanded", "true");
+    }
 }
 
 function closeMobileSidebar() {
-    sidebar.classList.remove("mobile-open");
-    sidebarOverlay.classList.remove("active");
+    if (sidebar) sidebar.classList.remove("mobile-open");
+    if (sidebarOverlay) sidebarOverlay.classList.remove("active");
+
     document.body.classList.remove("sidebar-open");
 
-    menuToggle.setAttribute("aria-expanded", "false");
+    if (menuToggle) {
+        menuToggle.setAttribute("aria-expanded", "false");
+    }
 }
 
-menuToggle.addEventListener("click", function () {
-    if (sidebar.classList.contains("mobile-open")) {
-        closeMobileSidebar();
-    } else {
-        openMobileSidebar();
-    }
-});
+if (menuToggle && sidebar && sidebarOverlay) {
+    menuToggle.addEventListener("click", function (event) {
+        event.preventDefault();
 
-sidebarOverlay.addEventListener("click", closeMobileSidebar);
-
-// Close after selecting a navigation item
-
-document.querySelectorAll(".side-link").forEach(function (link) {
-    link.addEventListener("click", function () {
-        if (window.innerWidth <= 650) {
+        if (sidebar.classList.contains("mobile-open")) {
             closeMobileSidebar();
+        } else {
+            openMobileSidebar();
         }
     });
-});
 
-// Close with Escape key
+    sidebarOverlay.addEventListener("click", closeMobileSidebar);
 
-document.addEventListener("keydown", function (e) {
-    if (e.key === "Escape") {
+    document.querySelectorAll(".side-link").forEach(function (link) {
+        link.addEventListener("click", function () {
+            closeMobileSidebar();
+        });
+    });
+
+    let touchStartX = 0;
+    let touchStartY = 0;
+
+    document.addEventListener("touchstart", function (event) {
+        if (window.innerWidth > 650) return;
+
+        touchStartX = event.touches[0].clientX;
+        touchStartY = event.touches[0].clientY;
+    }, { passive: true });
+
+    document.addEventListener("touchend", function (event) {
+        if (window.innerWidth > 650) return;
+
+        const endX = event.changedTouches[0].clientX;
+        const endY = event.changedTouches[0].clientY;
+
+        const differenceX = endX - touchStartX;
+        const differenceY = Math.abs(endY - touchStartY);
+
+        if (differenceY > 80) return;
+
+        const isOpen = sidebar.classList.contains("mobile-open");
+
+        if (!isOpen && touchStartX < 35 && differenceX > 80) {
+            openMobileSidebar();
+        }
+
+        if (isOpen && differenceX < -80) {
+            closeMobileSidebar();
+        }
+    }, { passive: true });
+
+} else {
+    console.error(
+        "Mobile menu elements missing:",
+        {
+            menuToggle: !!menuToggle,
+            sidebar: !!sidebar,
+            sidebarOverlay: !!sidebarOverlay
+        }
+    );
+}
+
+document.addEventListener("keydown", function (event) {
+    if (event.key === "Escape") {
         closeMobileSidebar();
     }
 });
-
-// Swipe navigation
-
-let touchStartX = 0;
-let touchStartY = 0;
-
-document.addEventListener("touchstart", function (e) {
-    if (window.innerWidth > 650) return;
-
-    touchStartX = e.touches[0].clientX;
-    touchStartY = e.touches[0].clientY;
-}, { passive: true });
-
-document.addEventListener("touchend", function (e) {
-    if (window.innerWidth > 650) return;
-
-    const touchEndX = e.changedTouches[0].clientX;
-    const touchEndY = e.changedTouches[0].clientY;
-
-    const differenceX = touchEndX - touchStartX;
-    const differenceY = Math.abs(touchEndY - touchStartY);
-
-    if (differenceY > 80) return;
-
-    const isOpen = sidebar.classList.contains("mobile-open");
-
-    // Swipe right from the left edge to open
-    if (!isOpen && touchStartX < 35 && differenceX > 80) {
-        openMobileSidebar();
-    }
-
-    // Swipe left to close
-    if (isOpen && differenceX < -80) {
-        closeMobileSidebar();
-    }
-});
-
-// Reset navigation when changing screen size
 
 window.addEventListener("resize", function () {
     if (window.innerWidth > 650) {
