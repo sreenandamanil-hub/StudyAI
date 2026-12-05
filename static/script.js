@@ -590,13 +590,12 @@ function renderHistory() {
         });
     });
 }
-
 if (clearHistoryBtn) {
     clearHistoryBtn.addEventListener("click", async () => {
         try {
             await fetch("/api/history", { method: "DELETE" });
-        } catch {
-            // Continue clearing local backup
+        } catch (error) {
+            console.log("Could not clear server history.");
         }
 
         historyCache = [];
@@ -604,3 +603,39 @@ if (clearHistoryBtn) {
         renderHistory();
         showToast("History cleared.");
     });
+}
+
+// SETTINGS OPEN
+if (openSettingsBtn && settingsModal) {
+    openSettingsBtn.addEventListener("click", () => {
+        settingsModal.hidden = false;
+        applyProfileUI();
+    });
+}
+
+// SETTINGS CLOSE
+if (closeSettingsBtn && settingsModal) {
+    closeSettingsBtn.addEventListener("click", () => {
+        settingsModal.hidden = true;
+    });
+}
+
+// CLOSE SETTINGS WHEN CLICKING OUTSIDE
+if (settingsModal) {
+    settingsModal.addEventListener("click", (event) => {
+        if (event.target === settingsModal) {
+            settingsModal.hidden = true;
+        }
+    });
+}
+
+// CLOSE SETTINGS WITH ESCAPE
+document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && settingsModal) {
+        settingsModal.hidden = true;
+    }
+});
+
+// INITIALIZE PROFILE AND HISTORY
+applyProfileUI();
+loadHistory();
