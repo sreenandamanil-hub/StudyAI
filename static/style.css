@@ -221,10 +221,6 @@ body {
   flex-shrink: 0;
 }
 
-.mobile-nav {
-  display: none;
-}
-
 .welcome {
   display: flex;
   justify-content: space-between;
@@ -392,8 +388,6 @@ body {
 }
 
 .drop-zone {
-  position: relative;
-  overflow: hidden;
   min-height: 160px;
   border: 1.5px dashed #cbd8e9;
   border-radius: 12px;
@@ -413,12 +407,8 @@ body {
   background: #eff6ff;
 }
 
-.drop-zone input[type="file"] {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  opacity: 0;
-  pointer-events: none;
+.drop-zone input {
+  display: none;
 }
 
 .upload-icon {
@@ -452,15 +442,14 @@ body {
 .preview-wrap {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   margin-top: 15px;
   text-align: left;
   background: white;
   border: 1px solid var(--line);
   padding: 8px 10px;
   border-radius: 10px;
-  width: 100%;
-  max-width: 340px;
+  max-width: 100%;
 }
 
 .preview-wrap img {
@@ -472,7 +461,6 @@ body {
 }
 
 .preview-info {
-  flex: 1;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -480,9 +468,8 @@ body {
 }
 
 .preview-info strong {
-  display: block;
   font-size: 11px;
-  max-width: 100%;
+  max-width: 210px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -501,7 +488,7 @@ body {
   height: 24px;
   cursor: pointer;
   color: #65748a;
-  margin-left: 4px;
+  margin-left: 8px;
   flex-shrink: 0;
 }
 
@@ -714,7 +701,7 @@ footer span {
   transform: translateY(8px);
   transition: 0.25s;
   pointer-events: none;
-  z-index: 3000;
+  z-index: 1000;
 }
 
 .toast.show {
@@ -813,8 +800,7 @@ footer span {
   align-items: center;
   justify-content: center;
   padding: 16px;
-  z-index: 2000;
-  touch-action: manipulation;
+  z-index: 999;
 }
 
 .settings-backdrop[hidden] {
@@ -1064,27 +1050,6 @@ footer span {
 
   .top-actions span:not(.status-dot) {
     display: none;
-  }
-
-  .mobile-nav {
-    display: flex;
-    gap: 8px;
-    overflow-x: auto;
-    padding: 10px 0 4px;
-    -webkit-overflow-scrolling: touch;
-  }
-
-  .mobile-nav button {
-    border: 1px solid var(--line);
-    background: #ffffff;
-    color: var(--ink);
-    border-radius: 999px;
-    padding: 7px 12px;
-    font-size: 12px;
-    font-weight: 600;
-    white-space: nowrap;
-    cursor: pointer;
-    flex-shrink: 0;
   }
 
   .welcome {
