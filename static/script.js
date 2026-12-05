@@ -70,9 +70,12 @@ function setFile(file) {
     uploadMessage.textContent = "Image ready to analyze.";
     analyzeButton.disabled = false;
 }
-
 imageInput.addEventListener("change", function (e) {
-    setFile(e.target.files[0]);
+    const file = e.target.files[0];
+
+    if (file) {
+        setFile(file);
+    }
 });
 
 const removeImageBtn = document.getElementById("removeImage");
