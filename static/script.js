@@ -44,19 +44,8 @@ function showToast(message) {
 function setFile(file) {
     if (!file) return;
 
-    const safeName = file.name || "selected-image.jpg";
-    const allowedTypes = ["image/png", "image/jpeg", "image/webp"];
-    const ext = safeName.includes(".")
-        ? safeName.split(".").pop().toLowerCase()
-        : "";
-    const allowedExts = ["png", "jpg", "jpeg", "webp"];
-
-    if (file.type && !allowedTypes.includes(file.type) && !allowedExts.includes(ext)) {
-        showToast("Please select a PNG, JPG or WEBP image.");
-        return;
-    }
-
-    if (!file.type && ext && !allowedExts.includes(ext)) {
+    const allowed = ["image/png", "image/jpeg", "image/webp"];
+    if (!allowed.includes(file.type)) {
         showToast("Please select a PNG, JPG or WEBP image.");
         return;
     }
@@ -68,33 +57,18 @@ function setFile(file) {
 
     if (previewUrl) {
         URL.revokeObjectURL(previewUrl);
-        previewUrl = null;
     }
 
     selectedFile = file;
-    fileName.textContent = safeName;
-    fileSize.textContent = file.size
-        ? `${(file.size / 1024).toFixed(0)} KB`
-        : "Ready";
+    previewUrl = URL.createObjectURL(file);
+
+    imagePreview.src = previewUrl;
+    fileName.textContent = file.name;
+    fileSize.textContent = `${(file.size / 1024).toFixed(0)} KB`;
 
     previewWrap.hidden = false;
     uploadMessage.textContent = "Image ready to analyze.";
     analyzeButton.disabled = false;
-
-    try {
-        previewUrl = URL.createObjectURL(file);
-        imagePreview.src = previewUrl;
-    } catch {
-        imagePreview.removeAttribute("src");
-    }
-
-    const reader = new FileReader();
-    reader.onload = () => {
-        if (typeof reader.result === "string" && reader.result) {
-            imagePreview.src = reader.result;
-        }
-    };
-    reader.readAsDataURL(file);
 }
 
 imageInput.addEventListener("change", function (e) {
@@ -116,7 +90,7 @@ if (removeImageBtn) {
         latestResult = null;
         isLoadingNotes = false;
         imageInput.value = "";
-        imagePreview.removeAttribute("src");
+        imagePreview.src = "";
 
         previewWrap.hidden = true;
         analyzeButton.disabled = true;
@@ -598,4 +572,32 @@ function renderHistory() {
                 outputTitle.textContent = modeNames[currentMode];
             }
             if (outputKicker && modeKickers[currentMode]) {
-                outputKicker.textContent = modeKickers[currentM
+                outputKicker.textContent = modeKickers[currentMode];
+            }
+
+            renderResult();
+            document.getElementById("results")?.scrollIntoView({ behavior: "smooth", block: "start" });
+            showToast(`Opened "${found.topic}"`);
+        });
+    });
+
+    historyListEl.querySelectorAll(".history-delete-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+            deleteHistoryItem(btn.dataset.deleteId);
+        });
+    });
+}
+
+if (clearHistoryBtn) {
+    clearHistoryBtn.addEventListener("click", async () => {
+        try {
+            await fetch("/api/history", { method: "DELETE" });
+        } catch {
+            // Continue clearing local backup
+        }
+
+        historyCache = [];
+        localStorage.removeItem(HISTORY_KEY);
+        renderHistory();
+        showToast("History cleared.");
+    });
