@@ -1,15 +1,12 @@
 import os
 import time
 import uuid
+from functools import wraps
 from pathlib import Path
 from urllib.parse import quote_plus
-from functools import wraps
 
 from dotenv import load_dotenv
-from flask import (
-    Flask, jsonify, render_template, request,
-    session
-)
+from flask import Flask, jsonify, render_template, request, session
 from flask_sqlalchemy import SQLAlchemy
 from google import genai
 from google.genai import types
@@ -66,12 +63,24 @@ class StudyHistory(db.Model):
         server_default=db.func.now()
     )
 
+    def to_dict(self):
+        return {
+            "id": self.id,
+            "topic": self.topic,
+            "filename": self.filename or "Study image",
+            "points": self.points or [],
+            "notes": self.notes or [],
+            "links": self.links or [],
+            "time": self.created_at.strftime("%d %b %Y, %I:%M %p")
+            if self.created_at else ""
+        }
+
 
 with app.app_context():
     db.create_all()
 
 
-# LOGIN
+# AUTH / SESSION HELPERS
 
 def login_required(function):
     @wraps(function)
@@ -79,6 +88,16 @@ def login_required(function):
         if not session.get("logged_in"):
             return jsonify({"error": "Please log in first."}), 401
         return function(*args, **kwargs)
+    return wrapper
+
+
+def history_access_required(function):
+    """Allows access if logged in OR if STUDYAI_PASSWORD is not configured for local/demo use."""
+    @wraps(function)
+    def wrapper(*args, **kwargs):
+        if not os.getenv("STUDYAI_PASSWORD") or session.get("logged_in"):
+            return function(*args, **kwargs)
+        return jsonify({"error": "Please log in first."}), 401
     return wrapper
 
 
@@ -114,7 +133,6 @@ def login():
 
 
 @app.post("/api/logout")
-@login_required
 def logout():
     session.clear()
     return jsonify({"success": True})
@@ -140,7 +158,11 @@ def allowed_file(filename):
 
 def is_transient_503(err):
     code = getattr(err, "code", None) or getattr(err, "status_code", None)
-    return code in (429, 503) or "503" in str(err) or "UNAVAILABLE" in str(err).upper()
+    return (
+        code in (429, 503)
+        or "503" in str(err)
+        or "UNAVAILABLE" in str(err).upper()
+    )
 
 
 def call_gemini_with_retry(pil_img, prompt, schema):
@@ -200,7 +222,6 @@ def receive_image():
 # STEP 1: QUICK ANALYSIS
 
 @app.post("/api/analyze")
-@login_required
 def analyze_image():
     image, path, error = receive_image()
 
@@ -262,7 +283,6 @@ def analyze_image():
 # STEP 2: DETAILED NOTES
 
 @app.post("/api/description")
-@login_required
 def generate_description():
     image, path, error = receive_image()
 
@@ -302,24 +322,44 @@ def generate_description():
         path.unlink(missing_ok=True)
 
 
-# SAVE HISTORY
+# SAVE OR UPDATE HISTORY ENTRY
 
 @app.post("/api/history")
-@login_required
+@history_access_required
 def save_history():
     data = request.get_json(silent=True) or {}
 
     topic = str(data.get("topic", "")).strip()
-
     if not topic:
         return jsonify({"error": "Topic is required."}), 400
 
+    entry_id = data.get("id")
+    filename = str(data.get("filename", "Study image"))[:250]
+    points = data.get("points") if isinstance(data.get("points"), list) else []
+    notes = data.get("notes") if isinstance(data.get("notes"), list) else []
+    links = data.get("links") if isinstance(data.get("links"), list) else []
+
+    if entry_id:
+        entry = db.session.get(StudyHistory, entry_id)
+        if entry:
+            entry.topic = topic[:250]
+            entry.filename = filename
+            entry.points = points
+            entry.notes = notes
+            entry.links = links
+            db.session.commit()
+            return jsonify({
+                "success": True,
+                "id": entry.id,
+                "entry": entry.to_dict()
+            })
+
     entry = StudyHistory(
         topic=topic[:250],
-        filename=str(data.get("filename", "Study image"))[:250],
-        points=data.get("points", []),
-        notes=data.get("notes", []),
-        links=data.get("links", [])
+        filename=filename,
+        points=points,
+        notes=notes,
+        links=links
     )
 
     db.session.add(entry)
@@ -327,38 +367,28 @@ def save_history():
 
     return jsonify({
         "success": True,
-        "id": entry.id
+        "id": entry.id,
+        "entry": entry.to_dict()
     })
 
 
 # GET HISTORY
 
 @app.get("/api/history")
-@login_required
+@history_access_required
 def get_history():
     entries = StudyHistory.query.order_by(
-        StudyHistory.created_at.desc()
+        StudyHistory.created_at.desc(),
+        StudyHistory.id.desc()
     ).limit(100).all()
 
-    return jsonify([
-        {
-            "id": item.id,
-            "topic": item.topic,
-            "filename": item.filename,
-            "points": item.points or [],
-            "notes": item.notes or [],
-            "links": item.links or [],
-            "time": item.created_at.strftime("%d %b %Y, %I:%M %p")
-            if item.created_at else ""
-        }
-        for item in entries
-    ])
+    return jsonify([item.to_dict() for item in entries])
 
 
 # DELETE ONE ENTRY
 
 @app.delete("/api/history/<int:entry_id>")
-@login_required
+@history_access_required
 def delete_history(entry_id):
     entry = db.session.get(StudyHistory, entry_id)
 
@@ -374,7 +404,7 @@ def delete_history(entry_id):
 # CLEAR HISTORY
 
 @app.delete("/api/history")
-@login_required
+@history_access_required
 def clear_history():
     StudyHistory.query.delete()
     db.session.commit()
@@ -383,4 +413,4 @@ def clear_history():
 
 
 if __name__ == "__main__":
-    app.run(debug=True)
+    app.run(host="0.0.0.0", port=int(os.getenv("PORT", 5000)), debug=True)
