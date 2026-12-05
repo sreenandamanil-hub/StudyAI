@@ -99,9 +99,13 @@ def login():
     data = request.get_json(silent=True) or {}
     entered = data.get("password", "")
 
-    if not check_password_hash(password, entered) if password.startswith("pbkdf2:") or password.startswith("scrypt:") else password != entered:
-        return jsonify({"error": "Incorrect password."}), 401
+   if password.startswith(("pbkdf2:", "scrypt:")):
+    valid = check_password_hash(password, entered)
+else:
+    valid = password == entered
 
+if not valid:
+    return jsonify({"error": "Incorrect password."}), 401
     session.clear()
     session["logged_in"] = True
 
